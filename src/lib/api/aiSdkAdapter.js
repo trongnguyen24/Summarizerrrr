@@ -205,14 +205,17 @@ export function getAISDKModel(providerId, settings) {
 
 /**
  * Maps user settings to AI SDK generation configuration
+ *
+ * Deliberately sets no maxOutputTokens: each provider's model default applies.
+ * A fixed cap (4000) silently truncated long summaries — on Gemini thinking
+ * tokens count against it too (issue #77). Before v3 the cap was passed as
+ * the ignored `maxTokens` option, so "no cap" is the long-standing behaviour.
  * @param {object} settings - User settings object
  * @returns {object} Generation configuration for AI SDK
  */
 export function mapGenerationConfig(settings) {
-  const config = {
-    maxOutputTokens: 4000, // Default max output tokens
-  }
-  
+  const config = {}
+
   return config
 }
 

@@ -120,10 +120,11 @@ describe('AI SDK generation requests', () => {
         model: directModel,
         instructions: 'System',
         prompt: 'Prompt',
-        maxOutputTokens: 4000,
       })
     )
     expect(mocks.generateText.mock.calls[0][0].messages).toBeUndefined()
+    // No output cap: a fixed limit truncated long summaries (issue #77)
+    expect(mocks.generateText.mock.calls[0][0].maxOutputTokens).toBeUndefined()
   })
 
   it('preserves message role order and content for direct requests', async () => {
@@ -589,13 +590,11 @@ describe('Model-routing contract (Phase 1 lock)', () => {
     )
     // Factory called with the default model name
     expect(geminiFactory).toHaveBeenCalledWith('gemini-3-flash-preview')
-    // Config must include the standard maxOutputTokens
+    // No output cap is sent; the model's own default applies
     expect(mocks.generateText).toHaveBeenCalledWith(
-      expect.objectContaining({
-        model: defaultModel,
-        maxOutputTokens: 4000,
-      })
+      expect.objectContaining({ model: defaultModel })
     )
+    expect(mocks.generateText.mock.calls[0][0].maxOutputTokens).toBeUndefined()
   })
 
   it('resolveAdapterCall for cerebras overlays selectedCerebrasModel correctly', async () => {

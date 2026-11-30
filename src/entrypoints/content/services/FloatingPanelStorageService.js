@@ -2,6 +2,14 @@
 import { generateUUID } from '@/lib/utils/utils.js'
 import { appStateStorage } from '@/services/wxtStorageService'
 import { detectContentType } from '@/lib/utils/contentTypeDetector.js'
+import { enqueuePendingWrite } from '@/lib/db/pendingWritesQueue.js'
+
+/**
+ * Safari's iOS/iPadOS background is non-persistent and doesn't reliably wake
+ * for runtime messages, so writes there go through the storage outbox instead
+ * (applied by the background or the archive page; see pendingWritesQueue.js).
+ */
+const USE_WRITE_OUTBOX = import.meta.env.BROWSER === 'safari'
 
 /**
  * Helper function to send messages to the background script for storage operations.
@@ -86,9 +94,13 @@ export async function saveToHistory(localState, pageInfo, typeLabel) {
   }
 
   try {
-    await sendStorageMessage('SAVE_TO_HISTORY', {
-      historyData: historyEntry,
-    })
+    if (USE_WRITE_OUTBOX) {
+      await enqueuePendingWrite({ kind: 'history', historyData: historyEntry })
+    } else {
+      await sendStorageMessage('SAVE_TO_HISTORY', {
+        historyData: historyEntry,
+      })
+    }
     console.log(
       '[FPStorageService] Sent save to History request:',
       historyEntry
@@ -131,6 +143,12 @@ export async function saveToArchive(
   }
 
   try {
+    if (USE_WRITE_OUTBOX) {
+      await enqueuePendingWrite({ kind: 'archive', archiveEntry, historySourceId })
+      await appStateStorage.setValue({ data_updated_at: new Date().getTime() })
+      // The summary's id is assigned when the outbox is applied.
+      return null
+    }
     const response = await sendStorageMessage('SAVE_TO_ARCHIVE', {
       archiveEntry,
       historySourceId,

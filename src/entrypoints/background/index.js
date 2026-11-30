@@ -15,6 +15,8 @@ import {
 } from './ollamaService.js'
 import { describeTab } from './tabInfo.js'
 import { createMessageRouter } from './messageRouter.js'
+import { drainPendingWrites } from '@/lib/db/pendingWritesDrain.js'
+import { PENDING_WRITES_KEY } from '@/lib/db/pendingWritesQueue.js'
 import { createSyncHandlers } from './handlers/syncHandlers.js'
 import { createSummarizeHandlers } from './handlers/summarizeHandlers.js'
 import { createPermissionHandlers } from './handlers/permissionHandlers.js'
@@ -107,6 +109,18 @@ function backgroundMain() {
       }
     } catch (e) {}
   })()
+  // Content-script saves parked in the storage outbox (Safari iOS); apply them
+  // whenever this worker is alive: at start-up and as new ones arrive.
+  const applyPendingWrites = () =>
+    drainPendingWrites().catch((error) =>
+      console.error('[Background] Failed to apply pending writes:', error)
+    )
+  applyPendingWrites()
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[PENDING_WRITES_KEY]?.newValue?.length) {
+      applyPendingWrites()
+    }
+  })
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.settings?.newValue?.showFloatingButton !== undefined) {
       cachedFabEnabled = isFabActive(changes.settings.newValue.showFloatingButton)

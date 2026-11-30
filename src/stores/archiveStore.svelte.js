@@ -3,6 +3,7 @@ import {
   getAllSummaries,
   getAllHistory,
 } from '@/lib/db/indexedDBService'
+import { drainPendingWrites } from '@/lib/db/pendingWritesDrain.js'
 import {
   conversationArchiveStore,
   loadConversationArchive,
@@ -136,6 +137,13 @@ async function loadData() {
   let scrollPosition = window.scrollY
   try {
     await openDatabase()
+    // Apply saves parked by content scripts (Safari iOS can't reach the
+    // background to write them); a failure here must not block loading.
+    try {
+      await drainPendingWrites()
+    } catch (error) {
+      console.error('[archiveStore] Failed to apply pending writes:', error)
+    }
     // Filter out soft-deleted items (deleted: true)
     archiveList = [...(await getAllSummaries())].filter(item => !item.deleted)
     historyList = [...(await getAllHistory())].filter(item => !item.deleted)

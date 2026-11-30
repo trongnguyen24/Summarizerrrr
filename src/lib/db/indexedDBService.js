@@ -309,14 +309,19 @@ function getDatabase() {
 }
 
 // --- Summary Functions ---
-async function addSummary(summaryData) {
+/**
+ * @param {object} summaryData
+ * @param {{ id?: string }} [options] fixed id for idempotent writes (the
+ *   storage outbox); a duplicate then rejects with a ConstraintError.
+ */
+async function addSummary(summaryData, { id } = {}) {
   if (!db) db = await openDatabase()
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([STORE_NAME], 'readwrite')
     const objectStore = transaction.objectStore(STORE_NAME)
     const newSummary = {
       ...summaryData,
-      id: generateUUID(),
+      id: id || generateUUID(),
       tags: summaryData.tags || [],
     }
     const request = objectStore.add(newSummary)

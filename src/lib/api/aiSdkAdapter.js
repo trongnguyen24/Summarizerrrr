@@ -412,7 +412,7 @@ export async function generateContentRequest(request) {
         return result.text
       } else {
         // Use the standard AI SDK generateText for direct calls - no middleware
-        const { text } = await generateText({
+        const result = await generateText({
           model,
           instructions: effectiveSystemInstruction,
           ...input,
@@ -424,7 +424,12 @@ export async function generateContentRequest(request) {
           ...(abortSignal && { abortSignal }),
         })
         console.log(`[aiSdkAdapter] ✅ API Success - Model: ${modelName}`)
-        return text
+        logGenerationDiagnostics(modelName, effectiveSystemInstruction, input, {
+          finishReason: result.finishReason,
+          usage: result.usage,
+          text: result.text,
+        })
+        return result.text
       }
     } catch (error) {
       const failedModel = autoFallbackEnabled
@@ -734,6 +739,16 @@ export async function* generateContentStreamRequest(request) {
           yield chunk
         }
 
+        try {
+          logGenerationDiagnostics(modelName, effectiveSystemInstruction, input, {
+            finishReason: await result.finishReason,
+            usage: await result.usage,
+            text: await result.text,
+          })
+        } catch {
+          // Diagnostics only
+        }
+
         // Yield usage and warnings metadata from AI SDK result (if available)
         try {
           const usage = normalizeUsage(await result.usage)
@@ -861,6 +876,25 @@ export async function* generateContentStreamRequest(request) {
  * consumers (and older stored records) stay compatible.
  * @param {object|null|undefined} usage
  */
+/**
+ * Logs why a generation stopped and how big it was. finishReason 'length'
+ * means an output cap cut the reply; 'stop' means the model ended on its own.
+ */
+function logGenerationDiagnostics(modelName, system, input, { finishReason, usage, text }) {
+  const inputChars =
+    (system?.length || 0) +
+    (input.prompt?.length ?? JSON.stringify(input.messages || '').length)
+  console.log('[aiSdkAdapter] 📊 Generation diagnostics:', {
+    model: modelName,
+    finishReason,
+    inputChars,
+    outputChars: text?.length ?? null,
+    inputTokens: usage?.inputTokens ?? usage?.promptTokens ?? null,
+    outputTokens: usage?.outputTokens ?? usage?.completionTokens ?? null,
+    reasoningTokens: usage?.outputTokenDetails?.reasoningTokens ?? usage?.reasoningTokens ?? null,
+  })
+}
+
 function normalizeUsage(usage) {
   if (!usage || typeof usage !== 'object') return null
   const promptTokens = usage.promptTokens ?? usage.inputTokens ?? null
